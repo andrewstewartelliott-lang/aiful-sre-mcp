@@ -1,0 +1,62 @@
+# Runs the server in-cluster over HTTP. Before applying, create the secret:
+#   kubectl -n sre-mcp create secret generic aiful-sre-mcp \
+#     --from-literal=http-auth-token="$(openssl rand -hex 32)" \
+#     --from-literal=grafana-token="<grafana service account token>"
+# Adjust the Prometheus / Loki / Grafana URLs below to your monitoring stack's services.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aiful-sre-mcp
+  namespace: sre-mcp
+  labels: {app: aiful-sre-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: aiful-sre-mcp}
+  template:
+    metadata:
+      labels: {app: aiful-sre-mcp}
+    spec:
+      serviceAccountName: aiful-sre-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: server
+          image: ghcr.io/your-org/aiful-sre-mcp:0.2.0   # build from the repo's Dockerfile
+          args: [--transport, http, --host, 0.0.0.0, --port, "8000"]
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - {name: SRE_MCP_PROMETHEUS_URL, value: http://prometheus-operated.monitoring.svc:9090}
+            - {name: SRE_MCP_LOKI_URL, value: http://loki-gateway.monitoring.svc}
+            - {name: SRE_MCP_GRAFANA_URL, value: http://grafana.monitoring.svc}
+            - name: SRE_MCP_GRAFANA_TOKEN
+              valueFrom: {secretKeyRef: {name: aiful-sre-mcp, key: grafana-token, optional: true}}
+            - name: SRE_MCP_HTTP_AUTH_TOKEN
+              valueFrom: {secretKeyRef: {name: aiful-sre-mcp, key: http-auth-token}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aiful-sre-mcp
+  namespace: sre-mcp
+spec:
+  selector: {app: aiful-sre-mcp}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

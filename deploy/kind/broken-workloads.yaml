@@ -1,0 +1,58 @@
+# Deliberately unhealthy workloads to give the tools something to find. Apply to a scratch namespace:
+#   kubectl create namespace sre-mcp-test && kubectl -n sre-mcp-test apply -f deploy/kind/broken-workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: crasher}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: crasher}}
+  template:
+    metadata: {labels: {app: crasher, app.kubernetes.io/name: crasher}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: [sh, -c, "echo starting; echo 'ERROR: cannot connect to db at db:5432'; exit 1"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oom}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: oom}}
+  template:
+    metadata: {labels: {app: oom, app.kubernetes.io/name: oom}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: [sh, -c, "echo allocating; head -c 200m /dev/zero | tail"]
+          resources: {limits: {memory: 32Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: busy}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: busy}}
+  template:
+    metadata: {labels: {app: busy, app.kubernetes.io/name: busy}}
+    spec:
+      containers:
+        - name: app
+          image: busybox:1.37
+          command: [sh, -c, "i=0; while true; do i=$((i+1)); [ $((i % 200000)) -eq 0 ] && echo \"WARN slow request id=$i\"; done"]
+          resources: {requests: {cpu: 50m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: badimage}
+spec:
+  containers: [{name: app, image: "registry.invalid/nope:1.0"}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: unschedulable}
+spec:
+  nodeSelector: {disktype: unicorn}
+  containers: [{name: app, image: busybox:1.37, command: [sleep, "3600"]}]

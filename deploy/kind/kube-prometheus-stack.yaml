@@ -1,0 +1,23 @@
+# Test-only values: small kube-prometheus-stack with Grafana wired to Loki. Not for production.
+fullnameOverride: kps
+grafana:
+  adminPassword: sre-mcp-test
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki-gateway.monitoring.svc
+prometheus:
+  prometheusSpec:
+    retention: 12h
+    scrapeInterval: 15s
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 400Mi}
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}

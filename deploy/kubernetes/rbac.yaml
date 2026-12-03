@@ -1,0 +1,45 @@
+# Read-only access for aiful-sre-mcp. Deliberately excludes Secrets and ConfigMaps.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sre-mcp
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: aiful-sre-mcp
+  namespace: sre-mcp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: aiful-sre-mcp-readonly
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, nodes, namespaces, events, services, endpoints]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: aiful-sre-mcp-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: aiful-sre-mcp-readonly
+subjects:
+  - kind: ServiceAccount
+    name: aiful-sre-mcp
+    namespace: sre-mcp
